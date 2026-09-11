@@ -181,11 +181,37 @@ def _build_payload(audio_bytes: bytes, filename: str) -> dict:
             for h in harmonics
         ]
 
-        from infudio.forensics import audit_signal
-        from infudio.vad import detect_voice_activity
+        from infudio.forensics import audit_signal, to_ledger_events as forensics_to_ledger
+        from infudio.vad import detect_voice_activity, to_ledger_events as vad_to_ledger
+        from infudio.environment import classify_scene, to_ledger_events as env_to_ledger
+        from infudio.fusion import LocationFusionScorer, to_ledger_events as fusion_to_ledger
+        from infudio.ledger import EventLedger
+        from infudio.detect import to_ledger_events as detect_to_ledger
+        from infudio.localize import to_ledger_events as localize_to_ledger
 
         audit = audit_signal(sr, x, filename=filename)
         vad = detect_voice_activity(sr, x)
+        scene = classify_scene(sr, x)
+        dur = float(result["duration"])
+
+        # Grid frequency candidate from tones
+        mains_tone = next(
+            (t.freq_hz for t in result["tones"] if abs(t.freq_hz - 50.0) <= 2.0 or abs(t.freq_hz - 60.0) <= 2.0),
+            None,
+        )
+        loc_est = LocationFusionScorer().estimate(
+            grid_freq_hz=mains_tone, scene=scene, speech_detected=len(vad.segments) > 0
+        )
+
+        event_ledger = EventLedger()
+        event_ledger.add_all(vad_to_ledger(vad))
+        event_ledger.add_all(detect_to_ledger(result["events"]))
+        event_ledger.add_all(env_to_ledger(tones=result["tones"], scene=scene, clip_duration=dur))
+        event_ledger.add_all(forensics_to_ledger(audit))
+        if azimuth_deg is not None:
+            loc_dict = {"azimuth_deg": azimuth_deg, "delay_s": round(float(delay), 5) if "delay" in locals() else 0.0}
+            event_ledger.add_all(localize_to_ledger(loc_dict, end_time=dur))
+        event_ledger.add_all(fusion_to_ledger(loc_est, clip_duration=dur))
 
         return {
             "sr": sr,
@@ -196,6 +222,11 @@ def _build_payload(audio_bytes: bytes, filename: str) -> dict:
             "file_size": file_size_bytes,
             "audit": audit.to_dict(),
             "vad": vad.to_dict(),
+            "scene": scene.supporting_metrics,
+            "scene_type": scene.scene_type,
+            "scene_confidence": scene.confidence,
+            "location": loc_est.to_dict(),
+            "ledger": event_ledger.to_list(),
             "events": events_out,
             "tones": tones_out,
             "harmonics": harmonics_out,
@@ -330,9 +361,33 @@ class InfudioHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(200)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Filename")
         self.end_headers()
+
+    def do_PATCH(self):
+        r = self.path.split("?")[0]
+        if r == "/api/scenario/annotate" or r.startswith("/api/scenario/") and r.endswith("/annotate"):
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(length).decode()) if length > 0 else {}
+                event_id = body.get("event_id")
+                if not event_id:
+                    self._json({"error": "Missing event_id"}, 400)
+                    return
+                from infudio.scenario import UserAnnotation
+                ann = UserAnnotation(
+                    event_id=event_id,
+                    status=body.get("status", "confirmed"),
+                    analyst_label=body.get("analyst_label", ""),
+                    analyst_notes=body.get("analyst_notes", ""),
+                )
+                self._json({"status": "ok", "annotation": ann.to_dict()})
+            except Exception as exc:
+                self._json({"error": str(exc)}, 500)
+        else:
+            self._json({"error": "Not found"}, 404)
+
 
     def do_GET(self):
         r = self.path.split("?")[0]
@@ -468,7 +523,18 @@ class InfudioHandler(BaseHTTPRequestHandler):
                     verdict=raw_audit.get("verdict", "VERIFIED"),
                 )
 
-                ledger = build_timeline_ledger(classified_events, vad_obj)
+                raw_ledger = body.get("ledger", [])
+                user_annotations = body.get("user_annotations", {})
+
+                # If raw ledger is provided, build ledger from EventLedger
+                if raw_ledger:
+                    from infudio.ledger import LedgerEvent, EventLedger
+                    ledger_events_objs = [LedgerEvent.from_dict(item) for item in raw_ledger]
+                    el = EventLedger(ledger_events_objs)
+                    ledger = build_timeline_ledger(el)
+                else:
+                    ledger = build_timeline_ledger(classified_events, vad_obj)
+
                 model = body.get("model", DEFAULT_MODEL)
                 use_ollama = body.get("use_ollama", True)
 
@@ -480,6 +546,7 @@ class InfudioHandler(BaseHTTPRequestHandler):
                         tones=[],
                         harmonics=[],
                         audit=audit_obj,
+                        raw_ledger_events=raw_ledger,
                         model=model,
                         endpoint=DEFAULT_OLLAMA_ENDPOINT,
                     )
@@ -491,8 +558,85 @@ class InfudioHandler(BaseHTTPRequestHandler):
                         tones=[],
                         harmonics=[],
                         audit=audit_obj,
+                        raw_ledger_events=raw_ledger,
                     )
+
+                dossier.user_annotations = user_annotations
+                if user_annotations:
+                    for a in dossier.chronological_ledger:
+                        if a.event_id in user_annotations:
+                            ann = user_annotations[a.event_id]
+                            a.status = ann.get("status", a.status)
+                            if ann.get("analyst_label"):
+                                a.sound_label = ann["analyst_label"]
+                            if ann.get("analyst_notes"):
+                                a.analyst_notes = ann["analyst_notes"]
+
                 self._json(dossier.to_dict())
+            except Exception as exc:
+                self._json({"error": str(exc)}, 500)
+        elif r == "/api/scenario/annotate":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(length).decode()) if length > 0 else {}
+                event_id = body.get("event_id")
+                if not event_id:
+                    self._json({"error": "Missing event_id"}, 400)
+                    return
+                from infudio.scenario import UserAnnotation
+                ann = UserAnnotation(
+                    event_id=event_id,
+                    status=body.get("status", "confirmed"),
+                    analyst_label=body.get("analyst_label", ""),
+                    analyst_notes=body.get("analyst_notes", ""),
+                )
+                self._json({"status": "ok", "annotation": ann.to_dict()})
+            except Exception as exc:
+                self._json({"error": str(exc)}, 500)
+        elif r == "/api/scenario/export":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(length).decode()) if length > 0 else {}
+                from infudio.scenario import ScenarioDossier, ScenarioAction, export_scenario_markdown
+                actions = [
+                    ScenarioAction(
+                        time_str=a.get("time_str", "00:00"),
+                        timestamp_s=a.get("timestamp_s", 0.0),
+                        sound_label=a.get("sound_label", "Sound"),
+                        confidence_pct=a.get("confidence_pct", 50.0),
+                        category=a.get("category", "ambient"),
+                        deduced_action=a.get("deduced_action", ""),
+                        event_id=a.get("event_id", ""),
+                        status=a.get("status", "unreviewed"),
+                        analyst_notes=a.get("analyst_notes", ""),
+                    )
+                    for a in body.get("chronological_ledger", [])
+                ]
+                dossier = ScenarioDossier(
+                    file_name=body.get("file_name", "recording.wav"),
+                    duration_s=body.get("duration_s", 0.0),
+                    engine_used=body.get("engine_used", "infudio_engine"),
+                    executive_summary=body.get("executive_summary", ""),
+                    chronological_ledger=actions,
+                    primary_hypothesis=body.get("primary_hypothesis", ""),
+                    alternative_hypotheses=body.get("alternative_hypotheses", []),
+                    investigative_leads=body.get("investigative_leads", []),
+                    environmental_context=body.get("environmental_context", ""),
+                    tamper_status=body.get("tamper_status", ""),
+                    raw_ledger_events=body.get("raw_ledger_events", []),
+                    ai_hypothesis=body.get("ai_hypothesis"),
+                    user_annotations=body.get("user_annotations", {}),
+                )
+                with tempfile.NamedTemporaryFile(suffix=".md", delete=False, mode="w", encoding="utf-8") as f:
+                    export_scenario_markdown(dossier, f.name)
+                    tmp_md_path = f.name
+                try:
+                    with open(tmp_md_path, "r", encoding="utf-8") as f:
+                        md_content = f.read()
+                    self._json({"status": "ok", "markdown": md_content})
+                finally:
+                    if os.path.exists(tmp_md_path):
+                        os.unlink(tmp_md_path)
             except Exception as exc:
                 self._json({"error": str(exc)}, 500)
         elif r == "/api/compare":

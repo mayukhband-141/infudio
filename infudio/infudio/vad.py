@@ -169,3 +169,26 @@ def vad_file(path: str) -> VADResult:
     """Run voice activity detection directly on an audio file."""
     sr, data = read_wav(path)
     return detect_voice_activity(sr, data)
+
+
+def to_ledger_events(result: VADResult) -> list:
+    """Convert a VADResult into a list of standardized LedgerEvents."""
+    from infudio.ledger import LedgerEvent
+    events: list[LedgerEvent] = []
+    for s in result.segments:
+        events.append(LedgerEvent(
+            start_time=s.start,
+            end_time=s.end,
+            source_module="vad",
+            label="speech",
+            confidence=s.confidence,
+            raw_metrics={
+                "mean_db": s.mean_db,
+                "duration": s.duration,
+            },
+            metadata={
+                "total_speech_seconds": result.total_speech_seconds,
+                "speech_ratio": result.speech_ratio,
+            },
+        ))
+    return events

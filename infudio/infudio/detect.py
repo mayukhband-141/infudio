@@ -180,3 +180,29 @@ class EventDetector:
         if ("mid" in names or "high_mid" in names) and novelty < 0.2 and duration > 0.3:
             return "whistle"
         return "burst"
+
+
+def to_ledger_events(events: list[AnomalyEvent]) -> list:
+    """Convert a list of AnomalyEvents into standardized LedgerEvents."""
+    from infudio.ledger import LedgerEvent
+    res: list[LedgerEvent] = []
+    for e in events:
+        conf = float(np.clip(0.3 + (e.loudness_boost_db / 30.0) * 0.5 + min(0.2, e.novelty), 0.1, 0.99))
+        res.append(LedgerEvent(
+            start_time=e.start,
+            end_time=e.end,
+            source_module="detect",
+            label=e.kind,
+            confidence=round(conf, 3),
+            raw_metrics={
+                "peak_loudness_db": e.peak_loudness_db,
+                "baseline_db": e.baseline_db,
+                "loudness_boost_db": e.loudness_boost_db,
+                "novelty": e.novelty,
+                "dominant_bands": e.dominant_bands,
+            },
+            metadata={
+                "duration": e.duration(),
+            },
+        ))
+    return res

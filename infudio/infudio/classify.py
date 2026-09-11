@@ -315,3 +315,32 @@ def classify_file_events(file_path: str, z_thresh: float = 4.0, min_boost_db: fl
         ))
 
     return classified
+
+
+def to_ledger_events(classified_events: List[ClassifiedEvent]) -> list:
+    """Convert a list of ClassifiedEvents into standardized LedgerEvents."""
+    from infudio.ledger import LedgerEvent
+    res: list[LedgerEvent] = []
+    for e in classified_events:
+        top_cand = e.candidates[0] if e.candidates else None
+        conf = top_cand.confidence if top_cand else 0.5
+        label = e.primary_interpretation
+        res.append(LedgerEvent(
+            start_time=e.start,
+            end_time=e.end,
+            source_module="classify",
+            label=label,
+            confidence=round(conf, 3),
+            raw_metrics={
+                "peak_loudness_db": e.peak_loudness_db,
+                "loudness_boost_db": e.loudness_boost_db,
+                "kind": e.kind,
+            },
+            metadata={
+                "duration_s": e.duration_s,
+                "candidates": [c.to_dict() for c in e.candidates],
+                "primary_interpretation": e.primary_interpretation,
+            },
+        ))
+    return res
+

@@ -130,3 +130,25 @@ class DirectionLocalizer:
             measured = 20.0 * np.log10(np.abs(channels[0]).mean() + 1e-12)
             result["distance_ratio_to_ref"] = round(estimate_distance_ratio(ref_db, measured), 2)
         return result
+
+
+def to_ledger_events(loc_result: dict | None, start_time: float = 0.0, end_time: float = 0.0) -> list:
+    """Convert a DirectionLocalizer result dict to a list of LedgerEvent instances."""
+    if not loc_result:
+        return []
+    from infudio.ledger import LedgerEvent
+    azimuth = loc_result.get("azimuth_deg")
+    label = f"azimuth_{azimuth:+.1f}deg" if azimuth is not None else "direction_unknown"
+    metrics = {k: v for k, v in loc_result.items()}
+    return [
+        LedgerEvent(
+            start_time=start_time,
+            end_time=end_time,
+            source_module="localize",
+            label=label,
+            confidence=0.85 if azimuth is not None else 0.5,
+            raw_metrics=metrics,
+            metadata={"description": f"Direction of arrival: {azimuth}° azimuth"},
+        )
+    ]
+

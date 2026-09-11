@@ -199,3 +199,54 @@ def audit_file(path: str) -> AuditReport:
     """Run forensic audit directly on an audio file."""
     sr, data = read_wav(path)
     return audit_signal(sr, data, filename=path)
+
+
+def to_ledger_events(report: AuditReport) -> list:
+    """Convert an AuditReport into standardized LedgerEvents."""
+    from infudio.ledger import LedgerEvent
+    events: list[LedgerEvent] = []
+
+    # 1. Splices / cuts
+    for s in report.splices:
+        t = float(s["time"])
+        events.append(LedgerEvent(
+            start_time=t,
+            end_time=t,
+            source_module="forensics",
+            label="micro_splice",
+            confidence=float(s.get("confidence", 0.8)),
+            raw_metrics={"time": t, "kind": s.get("kind", "splice")},
+            metadata={"details": s.get("details", "Discontinuity detected")},
+        ))
+
+    # 2. Digital dropouts
+    for d in report.dropouts:
+        events.append(LedgerEvent(
+            start_time=float(d["start"]),
+            end_time=float(d["end"]),
+            source_module="forensics",
+            label="silence_dropout",
+            confidence=0.92,
+            raw_metrics={"duration": float(d["duration"])},
+            metadata={"type": "artificial_silence"},
+        ))
+
+    # 3. Clipping run
+    if report.clipping_count > 0:
+        events.append(LedgerEvent(
+            start_time=0.0,
+            end_time=report.duration,
+            source_module="forensics",
+            label="sample_clipping",
+            confidence=float(min(1.0, 0.5 + report.clipping_ratio * 50)),
+            raw_metrics={
+                "clipping_count": report.clipping_count,
+                "clipping_ratio": report.clipping_ratio,
+            },
+            metadata={
+                "integrity_score": report.integrity_score,
+                "verdict": report.verdict,
+            },
+        ))
+
+    return events
