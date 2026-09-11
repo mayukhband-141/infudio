@@ -25,6 +25,69 @@ const API = {
     }
     return r.json();
   },
+  async analyzeStream(file, onChunk, onStatus) {
+    const fd = new FormData();
+    fd.append('audio', file, file.name);
+    const r = await fetch('/api/analyze-stream', { method: 'POST', body: fd });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({ error: r.statusText }));
+      throw new Error(err.error || r.statusText);
+    }
+
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let finalPayload = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop();
+
+      for (const part of parts) {
+        if (!part.trim()) continue;
+        const lines = part.split('\n');
+        let eventType = 'message';
+        let dataStr = '';
+
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            eventType = line.replace('event:', '').trim();
+          } else if (line.startsWith('data:')) {
+            dataStr = line.replace('data:', '').trim();
+          }
+        }
+
+        if (dataStr) {
+          try {
+            const data = JSON.parse(dataStr);
+            if (eventType === 'start') {
+              if (onStatus) onStatus(`Ingesting ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)…`);
+            } else if (eventType === 'chunk') {
+              if (onChunk) onChunk(data);
+            } else if (eventType === 'synthesizing') {
+              if (onStatus) onStatus(data.status || 'Synthesizing master case dossier…');
+            } else if (eventType === 'complete') {
+              finalPayload = data;
+            } else if (eventType === 'error') {
+              throw new Error(data.error || 'Stream processing error');
+            }
+          } catch (pe) {
+            if (eventType === 'error') throw pe;
+            console.warn('SSE parse warning:', pe);
+          }
+        }
+      }
+    }
+
+    if (!finalPayload) {
+      throw new Error('Analysis stream closed without payload');
+    }
+    return finalPayload;
+  },
   async scenario(payload) {
     const r = await fetch('/api/scenario', {
       method: 'POST',
@@ -221,6 +284,11 @@ const dom = {
   btnExportDossier:      g('btnExportDossier'),
   analyzingOverlay:      g('analyzingOverlay'),
   analyzingSub:          g('analyzingSub'),
+  analyzingProgressWrap: g('analyzingProgressWrap'),
+  analyzingProgressBar:  g('analyzingProgressBar'),
+  analyzingChunkLabel:   g('analyzingChunkLabel'),
+  analyzingPercentLabel: g('analyzingPercentLabel'),
+  analyzingTitle:        g('analyzingTitle'),
 
   leftRail:              g('leftRail'),
   rightRail:             g('rightRail'),
@@ -1430,12 +1498,33 @@ async function processFile(file, customName) {
   const name = customName || file.name;
   setStatus('busy');
   dom.analyzingOverlay.style.display = 'flex';
-  dom.analyzingSub.textContent = 'Computing SHA-256 & running forensic audit…';
+  if (dom.analyzingProgressWrap) dom.analyzingProgressWrap.style.display = 'block';
+  if (dom.analyzingProgressBar) dom.analyzingProgressBar.style.width = '0%';
+  if (dom.analyzingChunkLabel) dom.analyzingChunkLabel.textContent = 'Extracting media…';
+  if (dom.analyzingPercentLabel) dom.analyzingPercentLabel.textContent = '0%';
+  dom.analyzingSub.textContent = `Extracting & triaging ${name}…`;
 
   try {
-    dom.analyzingSub.textContent = 'Establishing baseline & speech analysis…';
-    const payload = await API.analyze(file);
-    dom.analyzingSub.textContent = 'Classifying physical sounds & signatures…';
+    let payload;
+    try {
+      payload = await API.analyzeStream(
+        file,
+        chunk => {
+          const pct = Math.round((chunk.index / chunk.total) * 100);
+          if (dom.analyzingProgressBar) dom.analyzingProgressBar.style.width = `${pct}%`;
+          if (dom.analyzingChunkLabel) dom.analyzingChunkLabel.textContent = `Chunk ${chunk.index}/${chunk.total} (${chunk.time_range})`;
+          if (dom.analyzingPercentLabel) dom.analyzingPercentLabel.textContent = `${pct}%`;
+          dom.analyzingSub.textContent = `Analyzed chunk ${chunk.index}/${chunk.total} (${chunk.events_count} events, peak ${chunk.peak_db} dB)`;
+        },
+        statusMsg => {
+          dom.analyzingSub.textContent = statusMsg;
+        }
+      );
+    } catch (streamErr) {
+      console.warn('Streaming triage fallback to standard analyze:', streamErr);
+      dom.analyzingSub.textContent = 'Streaming completed, fallback processing…';
+      payload = await API.analyze(file);
+    }
 
     const recIdx = addRecording(name, payload, file);
     state.activeRecIdx = recIdx;
@@ -1448,6 +1537,7 @@ async function processFile(file, customName) {
   }
 
   dom.analyzingOverlay.style.display = 'none';
+  if (dom.analyzingProgressWrap) dom.analyzingProgressWrap.style.display = 'none';
 }
 
 async function loadPreset(id, desc) {

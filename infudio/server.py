@@ -426,6 +426,105 @@ class InfudioHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 import traceback
                 self._json({"error": str(exc), "trace": traceback.format_exc()}, 500)
+        elif r == "/api/analyze-stream":
+            try:
+                audio_bytes, filename = _parse_multipart_file(self.headers, self.rfile)
+                if not audio_bytes:
+                    self._json({"error": "No audio data received"}, 400)
+                    return
+
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.close_connection = True
+
+                def send_sse(data: dict, event_name: str = "message"):
+                    try:
+                        msg = f"event: {event_name}\ndata: {json.dumps(data, default=_json_default)}\n\n"
+                        self.wfile.write(msg.encode("utf-8"))
+                        self.wfile.flush()
+                        return True
+                    except (BrokenPipeError, ConnectionResetError):
+                        return False
+
+                send_sse({"status": "starting", "filename": filename, "file_size": len(audio_bytes)}, event_name="start")
+
+                from infudio.audio_io import read_wav_channels
+                suffix = Path(filename).suffix.lower() or ".wav"
+                with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f_tmp:
+                    f_tmp.write(audio_bytes)
+                    tmp_path = f_tmp.name
+
+                try:
+                    sr, channels = read_wav_channels(tmp_path)
+                    x = np.mean(channels, axis=0) if len(channels) > 1 else channels[0]
+                    total_dur = float(len(x) / sr) if sr > 0 else 0.0
+
+                    if total_dur >= 6.0:
+                        num_chunks = min(8, max(2, int(total_dur / 15.0)))
+                    else:
+                        num_chunks = 1
+                    chunk_samples = max(1, len(x) // num_chunks)
+                    chunk_dur = total_dur / num_chunks
+
+                    import concurrent.futures
+                    def _analyze_chunk_slice(c_idx):
+                        start_samp = c_idx * chunk_samples
+                        end_samp = (c_idx + 1) * chunk_samples if c_idx < num_chunks - 1 else len(x)
+                        x_c = x[start_samp:end_samp]
+                        t_start = c_idx * chunk_dur
+                        t_end = (c_idx + 1) * chunk_dur if c_idx < num_chunks - 1 else total_dur
+
+                        c_rms = float(np.sqrt(np.mean(x_c ** 2) + 1e-12))
+                        c_rms_db = round(float(20.0 * np.log10(c_rms + 1e-12)), 1)
+                        c_peak = float(np.max(np.abs(x_c))) if len(x_c) > 0 else 0.0
+                        c_peak_db = round(float(20.0 * np.log10(c_peak + 1e-12)), 1)
+
+                        m_start, s_start = int(t_start // 60), int(t_start % 60)
+                        m_end, s_end = int(t_end // 60), int(t_end % 60)
+                        time_label = f"{m_start:02d}:{s_start:02d} - {m_end:02d}:{s_end:02d}"
+
+                        from infudio.analyze import analyze_signal
+                        c_res = analyze_signal(sr, x_c) if len(x_c) >= 512 else {"events": [], "tones": []}
+                        c_events = c_res.get("events", [])
+                        return {
+                            "index": c_idx + 1,
+                            "total": num_chunks,
+                            "time_range": time_label,
+                            "start_time": round(t_start, 2),
+                            "end_time": round(t_end, 2),
+                            "rms_db": c_rms_db,
+                            "peak_db": c_peak_db,
+                            "events_count": len(c_events),
+                            "tones_count": len(c_res.get("tones", [])),
+                        }
+
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, num_chunks)) as executor:
+                        future_to_idx = {executor.submit(_analyze_chunk_slice, i): i for i in range(num_chunks)}
+                        for future in concurrent.futures.as_completed(future_to_idx):
+                            c_data = future.result()
+                            send_sse(c_data, event_name="chunk")
+
+                    send_sse({"status": "Synthesizing master case dossier..."}, event_name="synthesizing")
+                    full_payload = _build_payload(audio_bytes, filename)
+                    send_sse(full_payload, event_name="complete")
+                finally:
+                    if os.path.exists(tmp_path):
+                        try:
+                            os.remove(tmp_path)
+                        except Exception:
+                            pass
+
+            except Exception as exc:
+                import traceback
+                try:
+                    self.wfile.write(f"event: error\ndata: {json.dumps({'error': str(exc), 'trace': traceback.format_exc()})}\n\n".encode())
+                    self.wfile.flush()
+                except Exception:
+                    pass
         elif r == "/api/describe":
             try:
                 length = int(self.headers.get("Content-Length", 0))

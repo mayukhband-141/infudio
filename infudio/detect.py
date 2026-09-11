@@ -206,3 +206,11 @@ def to_ledger_events(events: list[AnomalyEvent]) -> list:
             },
         ))
     return res
+
+
+def detect_file_anomalies(path: str, **kwargs) -> list[AnomalyEvent]:
+    """Detect anomalous events in an audio file."""
+    from infudio.analyze import analyze_file
+    if "z_threshold" in kwargs and "z_thresh" not in kwargs:
+        kwargs["z_thresh"] = kwargs.pop("z_threshold")
+    return analyze_file(path, **kwargs)["events"]

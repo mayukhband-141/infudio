@@ -1327,7 +1327,89 @@ def test_server_endpoints_and_compare(tmp_path):
         with urllib.request.urlopen(req) as resp:
             scen_res = json.loads(resp.read().decode())
             assert scen_res["file_name"] == "test_evidence.wav"
-            assert "primary_hypothesis" in scen_res
-            assert scen_res["engine_used"] == "deterministic_rule_engine"
+        assert "primary_hypothesis" in scen_res
+        assert scen_res["engine_used"] == "deterministic_rule_engine"
     finally:
         server.stop()
+
+
+def test_video_audio_extraction_ffmpeg(tmp_path):
+    """Test extracting audio from an MP4 video container using FFmpeg."""
+    import shutil
+    import subprocess
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not found on PATH")
+    from infudio.audio_io import read_audio, read_wav
+    from infudio import synth
+
+    sr = 16000
+    x = synth.sine(440, sr, 1.0)
+    wav_path = tmp_path / "tone.wav"
+    synth.write_wav(wav_path, sr, x)
+
+    mp4_path = tmp_path / "video_sample.mp4"
+    cmd = [
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-f", "lavfi", "-i", "color=c=black:s=160x120:d=1",
+        "-i", str(wav_path),
+        "-c:v", "libx264", "-c:a", "aac",
+        "-shortest", str(mp4_path)
+    ]
+    res = subprocess.run(cmd)
+    if res.returncode != 0:
+        pytest.skip("ffmpeg could not generate test MP4")
+
+    read_sr, data = read_audio(str(mp4_path))
+    assert read_sr > 0
+    assert len(data) > 0
+
+    read_sr2, data2 = read_wav(str(mp4_path))
+    assert read_sr2 > 0
+    assert len(data2) > 0
+
+
+def test_server_analyze_stream():
+    """POST /api/analyze-stream should stream SSE events including chunk and complete."""
+    from infudio.server import InfudioServer
+    from scipy.io import wavfile
+    port = _free_port()
+    srv = InfudioServer(port=port).start(daemon=True)
+    _time.sleep(0.15)
+    try:
+        sr = 16000
+        x = synth.concatenate(
+            synth.silence(sr, 1.0),
+            synth.burst(0.2, sr, amp=0.9),
+            synth.silence(sr, 1.0),
+        )
+        buf = _io.BytesIO()
+        wavfile.write(buf, sr, (x * 32000).astype(np.int16))
+        wav_bytes = buf.getvalue()
+
+        boundary = "testboundarystream1234"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="audio"; filename="stream_test.wav"\r\n'
+            f"Content-Type: audio/wav\r\n\r\n"
+        ).encode() + wav_bytes + f"\r\n--{boundary}--\r\n".encode()
+
+        req = _urllib.Request(
+            f"http://127.0.0.1:{port}/api/analyze-stream",
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            method="POST",
+        )
+        lines = []
+        with _urllib.urlopen(req, timeout=10) as r:
+            for line in r:
+                decoded = line.decode("utf-8", errors="replace")
+                lines.append(decoded)
+                if "event: complete" in decoded:
+                    break
+        raw_sse = "".join(lines)
+
+        assert "event: start" in raw_sse or "event: chunk" in raw_sse or "event: complete" in raw_sse
+        assert "stream_test.wav" in raw_sse
+        assert "complete" in raw_sse
+    finally:
+        srv.stop()

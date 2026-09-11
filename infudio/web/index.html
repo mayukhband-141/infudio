@@ -162,9 +162,9 @@ INDEX_HTML = """<!DOCTYPE html>
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
         </div>
-        <div class="drop-text-primary">INGEST AUDIO EVIDENCE</div>
-        <div class="drop-text-sub">Drop WAV, FLAC, MP3, or OGG</div>
-        <input type="file" id="fileInput" accept=".wav,.flac,.mp3,.ogg" hidden>
+        <div class="drop-text-primary">INGEST EVIDENCE</div>
+        <div class="drop-text-sub">Drop Audio or Video (WAV, MP3, FLAC, MP4, MKV, MOV)</div>
+        <input type="file" id="fileInput" accept=".wav,.flac,.mp3,.ogg,.mp4,.m4a,.mkv,.mov,.avi,.webm" hidden>
       </div>
     </aside>
 
@@ -674,8 +674,17 @@ INDEX_HTML = """<!DOCTYPE html>
           <div class="hud-ring-inner"></div>
           <div class="hud-radar-sweep"></div>
         </div>
-        <div class="hud-title">TRIAGING AUDIO EVIDENCE</div>
+        <div class="hud-title" id="analyzingTitle">TRIAGING EVIDENCE STREAM</div>
         <div class="hud-sub" id="analyzingSub">Establishing acoustic baseline&hellip;</div>
+        <div class="hud-progress-wrap" id="analyzingProgressWrap" style="display:none; width: 320px; margin-top: 14px;">
+          <div class="hud-progress-bar-bg" style="height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden;">
+            <div class="hud-progress-bar-fill" id="analyzingProgressBar" style="width: 0%; height: 100%; background: #00f0ff; transition: width 0.25s ease;"></div>
+          </div>
+          <div class="hud-progress-meta" style="display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; font-family: monospace; margin-top: 6px;">
+            <span id="analyzingChunkLabel">Chunk 0/0</span>
+            <span id="analyzingPercentLabel">0%</span>
+          </div>
+        </div>
       </div>
 
       <!-- Live Mic Intercept Modal Overlay -->
