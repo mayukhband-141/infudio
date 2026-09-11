@@ -1,0 +1,821 @@
+"""Script to generate modern pro forensic studio UI for Infudio."""
+from pathlib import Path
+
+WEB_DIR = Path(r"c:\Users\MAYUKH\Downloads\MYDEN-proj\infudio\infudio\web")
+
+INDEX_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>INFUDIO — Forensic Acoustic Intelligence &amp; Incident Reconstruction</title>
+  <meta name="description" content="State-of-the-art forensic acoustic intelligence, physical sound identification, digital tampering verification, and automated incident scenario reconstruction.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="studio-dark">
+
+  <!-- ═══════════════════════════════════════════════════════════
+       MASTER STUDIO TOPBAR
+       ═══════════════════════════════════════════════════════════ -->
+  <header class="studio-header">
+    <div class="hdr-left">
+      <!-- Brand Logo Crest -->
+      <div class="brand-crest">
+        <div class="crest-icon">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 10v4M6 6v12M10 3v18M14 7v10M18 5v14M22 10v4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">INFUDIO</span>
+          <span class="brand-tag">FORENSIC SUITE</span>
+        </div>
+      </div>
+
+      <!-- Rail Toggle: Vault -->
+      <button class="rail-toggle-btn" id="btnToggleLeftRail" title="Toggle Evidence Vault (Sidebar)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <line x1="9" y1="3" x2="9" y2="21"/>
+        </svg>
+        <span>VAULT</span>
+      </button>
+    </div>
+
+    <!-- Master View Navigation -->
+    <nav class="master-tabs" aria-label="Main Workstation Views">
+      <button class="tab-btn active" id="btnNavSpectrum">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        </svg>
+        <span>SPECTRUM &amp; TIMELINE</span>
+      </button>
+
+      <button class="tab-btn" id="btnNavScenario">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 2a8 8 0 0 0-8 8c0 3.4 2.1 6.3 5.1 7.4L9 22l3-1 3 1-.1-4.6A8 8 0 0 0 12 2z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
+        <span>SCENARIO STORYBOARD</span>
+      </button>
+
+      <button class="tab-btn" id="btnNavCompare">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="18" y1="20" x2="18" y2="10"/>
+          <line x1="12" y1="20" x2="12" y2="4"/>
+          <line x1="6" y1="20" x2="6" y2="14"/>
+        </svg>
+        <span>COMPARISON LAB</span>
+      </button>
+    </nav>
+
+    <div class="hdr-right">
+      <!-- Live Mic Intercept -->
+      <button class="btn-live-trigger" id="btnLiveMonitor" title="Live microphone intercept &amp; room monitor">
+        <span class="live-pulse-dot"></span>
+        <span>LIVE INTERCEPT</span>
+      </button>
+
+      <!-- Export Court Dossier -->
+      <button class="btn-export-dossier" id="btnExportDossier" title="Export verifiable courtroom markdown dossier">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>EXPORT DOSSIER</span>
+      </button>
+
+      <!-- Engine Status Jewel -->
+      <div class="engine-jewel" title="DSP + Local AI Engine State">
+        <span class="status-indicator" id="statusDot"></span>
+        <span class="engine-lbl" id="statusText">READY</span>
+      </div>
+
+      <!-- Rail Toggle: Intel Drawer -->
+      <button class="rail-toggle-btn" id="btnToggleRightRail" title="Toggle Intel Drawer">
+        <span>INTEL</span>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <line x1="15" y1="3" x2="15" y2="21"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       WORKSTATION BODY (3-PANEL GRID)
+       ═══════════════════════════════════════════════════════════ -->
+  <div class="workstation-container" id="workstationContainer">
+
+    <!-- ── LEFT PANEL: EVIDENCE VAULT ── -->
+    <aside class="sidebar-vault" id="leftRail">
+      <div class="sidebar-top">
+        <div class="sidebar-heading">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <path d="M7 8h10M7 12h10M7 16h6"/>
+          </svg>
+          <span>EVIDENCE VAULT</span>
+        </div>
+        <span class="count-pill" id="caseFileCount">0</span>
+      </div>
+
+      <!-- Search Input -->
+      <div class="vault-search-wrap">
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="text" class="vault-search" id="vaultSearchInput" placeholder="Filter case recordings..." autocomplete="off">
+      </div>
+
+      <!-- Active Ingested Files List -->
+      <div class="vault-files-scroll" id="recordingList">
+        <div class="empty-state-notice">
+          <div class="empty-glyph">📁</div>
+          <p>No audio files ingested</p>
+          <span class="empty-sub">Ingest a recording below or select a case preset</span>
+        </div>
+      </div>
+
+      <!-- Tactical Case Presets -->
+      <div class="presets-section">
+        <div class="section-title">
+          <span>TACTICAL PRESETS</span>
+          <span class="section-sub">FORENSIC SAMPLES</span>
+        </div>
+        <div class="preset-pills-wrap" id="presetList">
+          <div class="preset-loading-shimmer">Scanning presets&hellip;</div>
+        </div>
+      </div>
+
+      <!-- Audio Evidence Drop Zone -->
+      <div class="vault-dropzone" id="dropZone">
+        <div class="drop-icon-ring">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <div class="drop-text-primary">INGEST AUDIO EVIDENCE</div>
+        <div class="drop-text-sub">Drop WAV, FLAC, MP3, or OGG</div>
+        <input type="file" id="fileInput" accept=".wav,.flac,.mp3,.ogg" hidden>
+      </div>
+    </aside>
+
+    <!-- ── CENTER STAGE: PRIMARY WORKSPACE ── -->
+    <main class="primary-stage" id="centerStage">
+
+      <!-- Placeholder Screen (when no audio is active) -->
+      <div class="stage-splash" id="placeholder">
+        <div class="splash-card">
+          <div class="splash-radar-glyph">
+            <div class="radar-circle rc-1"></div>
+            <div class="radar-circle rc-2"></div>
+            <div class="radar-circle rc-3"></div>
+            <div class="radar-line"></div>
+            <div class="radar-dot"></div>
+          </div>
+          <h1 class="splash-title">Infudio Forensic Audio Intelligence</h1>
+          <p class="splash-desc">
+            Next-generation acoustic forensic analysis workstation. Intercept, triage, and audit audio evidence. Detect physical sound signatures, classify acoustic anomalies, verify tampering, and synthesize incident narratives.
+          </p>
+          <div class="splash-actions">
+            <button class="btn-primary-action" onclick="document.getElementById('fileInput').click()">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span>Ingest Local Audio File</span>
+            </button>
+            <button class="btn-secondary-action" id="btnQuickWiretap">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+              <span>Load Wiretap Preset</span>
+            </button>
+          </div>
+          <div class="splash-footer-chips">
+            <span class="sec-chip">CPU-Only</span>
+            <span class="sec-chip">Zero Cloud Egress</span>
+            <span class="sec-chip">Cryptographic Custody</span>
+            <span class="sec-chip">Ollama Powered</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Evidence Stage (Displayed when audio is loaded) -->
+      <div class="stage-active-deck" id="evidenceContent" style="display:none;">
+
+        <!-- ═══════════════════════════════════════════════════════
+             VIEW 1: SPECTRUM & TIMELINE WORKSPACE
+             ═══════════════════════════════════════════════════════ -->
+        <section class="master-panel" id="spectrumView">
+
+          <!-- Evidence File Header Ribbon -->
+          <div class="evidence-identity-bar">
+            <div class="id-primary">
+              <span class="format-badge">WAV</span>
+              <h2 class="filename-heading" id="evidenceFilename">—</h2>
+              <div class="tamper-badge" id="integrityBadge" title="Forensic tampering &amp; splice verification score">
+                <span class="tamper-icon">🛡</span>
+                <span class="tamper-val" id="integrityScore">—</span>
+              </div>
+            </div>
+
+            <!-- SHA-256 Custody Hash Pill -->
+            <div class="id-hash-pill" id="evidenceHashBadge" title="Click to copy SHA-256 Custody Hash">
+              <span class="hash-tag">SHA-256</span>
+              <span class="hash-value" id="evidenceHash">—</span>
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Forensic Quick Metrics Bar -->
+          <div class="metrics-dashboard">
+            <div class="m-card">
+              <span class="m-title">DURATION</span>
+              <span class="m-data" id="metaDuration">—</span>
+            </div>
+            <div class="m-card">
+              <span class="m-title">SAMPLE RATE</span>
+              <span class="m-data" id="metaSampleRate">—</span>
+            </div>
+            <div class="m-card">
+              <span class="m-title">NOISE FLOOR</span>
+              <span class="m-data" id="metaNoiseFloor">—</span>
+            </div>
+            <div class="m-card">
+              <span class="m-title">SPEECH RATIO</span>
+              <span class="m-data" id="metaSpeechRatio">—</span>
+            </div>
+            <div class="m-card highlight">
+              <span class="m-title">ACOUSTIC ANOMALIES</span>
+              <span class="m-data text-amber" id="metaAnomalyCount">0</span>
+            </div>
+          </div>
+
+          <!-- Studio Dual Visualizer Console -->
+          <div class="visualizer-console">
+            <!-- Visualizer Controls Strip -->
+            <div class="vis-toolbar">
+              <div class="vis-views-pill">
+                <button class="vis-btn active" id="btnVisDual">DUAL VIEW</button>
+                <button class="vis-btn" id="btnVisWave">WAVEFORM</button>
+                <button class="vis-btn" id="btnVisSpec">SPECTROGRAM</button>
+              </div>
+
+              <div class="vis-aux-tools">
+                <div class="colormap-cluster" id="colormapSelector">
+                  <span class="tool-label">PALETTE:</span>
+                  <button class="cmap-chip cmap-pill active" data-cmap="cyan">CYAN</button>
+                  <button class="cmap-chip cmap-pill" data-cmap="inferno">INFERNO</button>
+                  <button class="cmap-chip cmap-pill" data-cmap="magma">MAGMA</button>
+                  <button class="cmap-chip cmap-pill" data-cmap="thermal">THERMAL</button>
+                </div>
+                <div class="cursor-hud" id="visCursorReadout">--:--.--- | -- Hz</div>
+              </div>
+            </div>
+
+            <!-- Waveform Canvas Wrapper -->
+            <div class="canvas-block wave-block" id="waveformWrap">
+              <canvas class="dsp-canvas" id="waveformCanvas"></canvas>
+              <div class="timeline-ruler" id="timeRuler"></div>
+            </div>
+
+            <!-- Spectrogram Canvas Wrapper -->
+            <div class="canvas-block spec-block" id="spectrogramWrap">
+              <div class="spectro-freq-ruler">
+                <span>8 kHz</span>
+                <span>4 kHz</span>
+                <span>2 kHz</span>
+                <span>1 kHz</span>
+                <span>500 Hz</span>
+                <span>100 Hz</span>
+              </div>
+              <canvas class="dsp-canvas" id="spectrogramCanvas"></canvas>
+            </div>
+
+            <!-- ── MASTER STUDIO TRANSPORT CONTROL DOCK ── -->
+            <div class="studio-transport">
+              <audio id="audioPlayer" preload="auto"></audio>
+
+              <!-- Transport Buttons Core -->
+              <div class="transport-core">
+                <button class="t-btn-skip" id="btnSkipBack" title="Seek -5s (Left Arrow)">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 19 2 12 11 5 11 19"/>
+                    <polygon points="22 19 13 12 22 5 22 19"/>
+                  </svg>
+                </button>
+
+                <button class="t-btn-play" id="btnPlayPause" title="Play / Pause (Spacebar)">
+                  <span class="play-icon" id="playPauseIcon">▶</span>
+                </button>
+
+                <button class="t-btn-skip" id="btnSkipFwd" title="Seek +5s (Right Arrow)">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="13 19 22 12 13 5 13 19"/>
+                    <polygon points="2 19 11 12 2 5 2 19"/>
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Timecode & Dynamic Scrubber -->
+              <div class="transport-scrub-section">
+                <div class="time-readout" id="timeDisplay">00:00:00.000 / 00:00:00.000</div>
+                <div class="scrub-groove" id="scrubTrack">
+                  <div class="scrub-fill" id="scrubProgress"></div>
+                  <div class="scrub-needle" id="scrubThumb"></div>
+                  <div class="scrub-hover-tip" id="scrubTooltip">00:00.000</div>
+                </div>
+              </div>
+
+              <!-- Speed Controls -->
+              <div class="speed-cluster" id="speedSelector">
+                <button class="speed-chip speed-btn" data-speed="0.5">0.5×</button>
+                <button class="speed-chip speed-btn active" data-speed="1.0">1×</button>
+                <button class="speed-chip speed-btn" data-speed="1.25">1.25×</button>
+                <button class="speed-chip speed-btn" data-speed="1.5">1.5×</button>
+                <button class="speed-chip speed-btn" data-speed="2.0">2×</button>
+              </div>
+
+              <!-- DSP Filter Hardware Rack -->
+              <div class="dsp-hardware-rack" id="dspFilterButtons">
+                <span class="rack-label">DSP:</span>
+                <button class="dsp-chip dsp-switch active" data-filter="bypass" title="Raw signal with zero coloration">
+                  <span class="switch-led"></span>RAW
+                </button>
+                <button class="dsp-chip dsp-switch" data-filter="speech" title="Isolate vocal band: 300Hz-3.4kHz">
+                  <span class="switch-led"></span>SPEECH
+                </button>
+                <button class="dsp-chip dsp-switch" data-filter="rumble" title="Highpass filter &gt;120Hz (Cuts handling/wind)">
+                  <span class="switch-led"></span>DE-RUMBLE
+                </button>
+                <button class="dsp-chip dsp-switch" data-filter="hiss" title="Lowpass filter &lt;4kHz (Cuts tape hiss)">
+                  <span class="switch-led"></span>DE-HISS
+                </button>
+                <button class="dsp-chip dsp-switch" data-filter="hum" title="Twin Notch: 50Hz and 60Hz power mains">
+                  <span class="switch-led"></span>60Hz NOTCH
+                </button>
+              </div>
+
+              <!-- Stereo VU Level Meter -->
+              <div class="vu-meter-rack" title="Stereo Peak / RMS Level Indicator">
+                <div class="vu-channel">
+                  <span class="vu-tag">L</span>
+                  <div class="vu-track"><div class="vu-bar" id="vuMeterL"></div></div>
+                </div>
+                <div class="vu-channel">
+                  <span class="vu-tag">R</span>
+                  <div class="vu-track"><div class="vu-bar" id="vuMeterR"></div></div>
+                </div>
+              </div>
+
+              <!-- Auxiliary Tools: Pin & Volume -->
+              <div class="transport-aux">
+                <button class="btn-pin-bookmark" id="btnAddBookmark" title="Drop bookmark pin at playback time (Press B)">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                  </svg>
+                  <span>PIN [B]</span>
+                </button>
+
+                <div class="vol-control">
+                  <span class="vol-glyph" id="volIcon" title="Mute/Unmute">🔊</span>
+                  <input type="range" class="vol-range" id="volSlider" min="0" max="1" step="0.05" value="1">
+                </div>
+              </div>
+
+            </div><!-- /studio-transport -->
+
+          </div><!-- /visualizer-console -->
+
+          <!-- Acoustic Anomalies & Sound Identification Strip -->
+          <div class="anomaly-track-deck">
+            <div class="anomaly-header">
+              <div class="anomaly-title-wrap">
+                <span class="anomaly-section-title">PHYSICAL ACOUSTIC ANOMALIES &amp; SOUND SIGNATURES</span>
+                <span class="count-tag" id="eventCount">0</span>
+              </div>
+              <div class="anomaly-filters" id="filterBar"></div>
+            </div>
+
+            <!-- Events Timeline Track -->
+            <div class="anomaly-lane-wrap" id="eventsStrip">
+              <div class="anomaly-pins-track" id="eventsTrack"></div>
+            </div>
+            <div class="anomaly-legend" id="timelineLegend"></div>
+
+            <!-- Inspection Telemetry Card (Shown when an anomaly is selected) -->
+            <div class="event-telemetry-panel" id="eventDetail" style="display:none;">
+              <div class="telemetry-top">
+                <div class="telemetry-title-cluster">
+                  <span class="telemetry-eyebrow">PHYSICAL SOUND IDENTIFICATION</span>
+                  <div class="telemetry-name-row">
+                    <span class="sound-primary-name" id="detailPrimarySound">Acoustic Event</span>
+                    <span class="kind-pill-badge" id="detailKindBadge">BURST</span>
+                  </div>
+                </div>
+
+                <div class="telemetry-actions">
+                  <button class="t-act-btn" id="btnFlagEvent" title="Mark as key forensic evidence">
+                    <span class="act-icon">★</span> FLAG
+                  </button>
+                  <button class="t-act-btn" id="btnLoopEvent" title="Loop audio snippet">
+                    <span class="act-icon">🔁</span> LOOP
+                  </button>
+                  <button class="t-act-btn" id="btnExportSnippet" title="Export isolated WAV snippet">
+                    <span class="act-icon">💾</span> EXPORT WAV
+                  </button>
+                  <button class="t-act-btn" id="btnAddEventNote" title="Add to case notes">
+                    <span class="act-icon">+</span> NOTE
+                  </button>
+                  <button class="t-close-btn" id="detailClose" aria-label="Close">&#x2715;</button>
+                </div>
+              </div>
+
+              <div class="telemetry-content">
+                <!-- Metrics Table -->
+                <div class="telemetry-grid" id="detailGrid"></div>
+                <!-- Probability Candidates -->
+                <div class="telemetry-candidates" id="detailSoundCandidates"></div>
+                <!-- Dominant Bands -->
+                <div class="telemetry-bands" id="detailBands"></div>
+              </div>
+            </div><!-- /event-telemetry-panel -->
+
+          </div><!-- /anomaly-track-deck -->
+
+        </section><!-- /master-panel (Spectrum) -->
+
+        <!-- ═══════════════════════════════════════════════════════
+             VIEW 2: SCENARIO STORYBOARD WORKSPACE
+             ═══════════════════════════════════════════════════════ -->
+        <section class="master-panel" id="scenarioView" style="display:none;">
+          <div class="scenario-layout">
+
+            <!-- Scenario Control Bar -->
+            <div class="scenario-command-bar">
+              <div class="cmd-info">
+                <h3 class="cmd-title">CRIME SCENE RECONSTRUCTION &amp; INCIDENT STORYBOARD</h3>
+                <span class="engine-badge-tag" id="scenarioEngineBadge">ollama:gemma3:4b</span>
+              </div>
+
+              <div class="cmd-controls">
+                <label class="toggle-switch-label" title="Utilize local Ollama gemma3:4b or fallback to local DSP heuristics">
+                  <input type="checkbox" id="chkUseOllama" checked>
+                  <span class="toggle-text">Local Ollama (gemma3:4b)</span>
+                </label>
+
+                <button class="btn-synthesize-scenario" id="btnBuildScenario">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                  </svg>
+                  <span>RECONSTRUCT SCENARIO</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Scenario Workspace Area -->
+            <div class="scenario-body-area" id="scenarioBody">
+              <!-- Empty State -->
+              <div class="scenario-zero-state" id="scenarioPlaceholder">
+                <div class="zero-state-icon">
+                  <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M12 2a8 8 0 0 0-8 8c0 3.4 2.1 6.3 5.1 7.4L9 22l3-1 3 1-.1-4.6A8 8 0 0 0 12 2z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                  </svg>
+                </div>
+                <h4 class="zero-state-title">Automated Incident Reconstruction</h4>
+                <p class="zero-state-desc">
+                  Click <strong>RECONSTRUCT SCENARIO</strong> to cross-examine detected physical acoustics, speech intervals, and background environments into a verifiable chronological action ledger with investigative hypotheses.
+                </p>
+              </div>
+
+              <!-- 2-Column Incident Dossier Grid -->
+              <div class="scenario-dossier-grid" id="scenarioResults" style="display:none;">
+
+                <!-- LEFT COLUMN: Chronological Incident Ledger -->
+                <div class="dossier-timeline-col">
+                  <div class="dossier-card">
+                    <div class="dossier-card-head">
+                      <div class="head-title">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                          <circle cx="12" cy="12" r="10"/>
+                          <polyline points="12 6 12 12 16 14"/>
+                        </svg>
+                        <span>CHRONOLOGICAL ACTION STORYBOARD</span>
+                      </div>
+                      <span class="sub-hint">CLICK ANY EVENT TO JUMP PLAYBACK</span>
+                    </div>
+                    <div class="timeline-nodes-stream" id="scenarioLedger"></div>
+                  </div>
+                </div>
+
+                <!-- RIGHT COLUMN: Hypotheses & Briefing -->
+                <div class="dossier-analysis-col">
+                  <!-- Executive Briefing -->
+                  <div class="dossier-card hero-brief">
+                    <div class="dossier-card-head">
+                      <div class="head-title">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                          <polyline points="14 2 14 8 20 8"/>
+                          <line x1="16" y1="13" x2="8" y2="13"/>
+                          <line x1="16" y1="17" x2="8" y2="17"/>
+                          <polyline points="10 9 9 9 8 9"/>
+                        </svg>
+                        <span>EXECUTIVE INCIDENT BRIEFING</span>
+                      </div>
+                    </div>
+                    <div class="dossier-text-body" id="scenarioExecSummary"></div>
+                  </div>
+
+                  <!-- Primary Hypothesis -->
+                  <div class="dossier-card primary-hypo">
+                    <div class="dossier-card-head">
+                      <div class="head-title">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                          <circle cx="12" cy="12" r="10"/>
+                          <circle cx="12" cy="12" r="6"/>
+                          <circle cx="12" cy="12" r="2"/>
+                        </svg>
+                        <span>PRIMARY INVESTIGATIVE HYPOTHESIS</span>
+                      </div>
+                      <span class="verdict-tag-pill">HIGHEST PROBABILITY</span>
+                    </div>
+                    <div class="dossier-text-body" id="scenarioPrimaryHyp"></div>
+                  </div>
+
+                  <!-- Alternative Hypotheses -->
+                  <div class="dossier-card">
+                    <div class="dossier-card-head">
+                      <div class="head-title">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                          <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                          <polyline points="2 17 12 22 22 17"/>
+                          <polyline points="2 12 12 17 22 12"/>
+                        </svg>
+                        <span>DEFENSE THEORIES &amp; COUNTER-EXPLANATIONS</span>
+                      </div>
+                    </div>
+                    <ul class="alt-theories-wrap" id="scenarioAltList"></ul>
+                  </div>
+
+                  <!-- Actionable Leads Checklist -->
+                  <div class="dossier-card">
+                    <div class="dossier-card-head">
+                      <div class="head-title">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="9 11 12 14 22 4"/>
+                          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                        </svg>
+                        <span>ACTIONABLE DETECTIVE INQUIRIES &amp; LEADS</span>
+                      </div>
+                    </div>
+                    <ul class="detective-checklist" id="scenarioLeadsList"></ul>
+                  </div>
+
+                </div><!-- /dossier-analysis-col -->
+
+              </div><!-- /scenario-dossier-grid -->
+
+            </div><!-- /scenario-body-area -->
+          </div><!-- /scenario-layout -->
+        </section><!-- /master-panel (Scenario) -->
+
+        <!-- ═══════════════════════════════════════════════════════
+             VIEW 3: COMPARISON LAB WORKSPACE
+             ═══════════════════════════════════════════════════════ -->
+        <section class="master-panel" id="comparisonView" style="display:none;">
+          <div class="comparison-layout">
+            <div class="scenario-command-bar">
+              <div class="cmd-info">
+                <h3 class="cmd-title">FORENSIC ACOUSTIC COMPARISON LAB</h3>
+                <span class="engine-badge-tag">CROSS-CORRELATION &amp; RMS DELTA</span>
+              </div>
+            </div>
+
+            <!-- Dual Track Selection Cards -->
+            <div class="dual-track-grid">
+              <div class="track-card">
+                <div class="track-card-head">
+                  <span class="track-tag">TRACK 1</span>
+                  <span class="track-title">SUSPECT / INTERCEPT AUDIO</span>
+                </div>
+                <select class="track-select-box" id="cmpSelect1"></select>
+                <div class="track-custom-upload">
+                  <span>Or ingest external file:</span>
+                  <input type="file" id="cmpFile1" accept=".wav,.mp3,.flac,.ogg">
+                </div>
+              </div>
+
+              <div class="track-card">
+                <div class="track-card-head">
+                  <span class="track-tag">TRACK 2</span>
+                  <span class="track-title">REFERENCE / BASELINE AUDIO</span>
+                </div>
+                <select class="track-select-box" id="cmpSelect2"></select>
+                <div class="track-custom-upload">
+                  <span>Or ingest external file:</span>
+                  <input type="file" id="cmpFile2" accept=".wav,.mp3,.flac,.ogg">
+                </div>
+              </div>
+            </div>
+
+            <button class="btn-execute-compare" id="btnRunCompare">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+              <span>EXECUTE FORENSIC COMPARISON</span>
+            </button>
+
+            <!-- Comparison Outcome Dashboard -->
+            <div class="compare-outcome-deck" id="compareResults" style="display:none;">
+              <div class="verdict-banner-box" id="cmpVerdictBanner">—</div>
+
+              <div class="comparison-stat-strip">
+                <div class="c-stat-box">
+                  <span class="c-lbl">ACOUSTIC SIMILARITY</span>
+                  <span class="c-val text-cyan" id="cmpSimIndex">—</span>
+                </div>
+                <div class="c-stat-box">
+                  <span class="c-lbl">TIME DELAY OFFSET</span>
+                  <span class="c-val" id="cmpTimeOffset">—</span>
+                </div>
+                <div class="c-stat-box">
+                  <span class="c-lbl">RMS DIFFERENTIAL</span>
+                  <span class="c-val" id="cmpRmsDelta">—</span>
+                </div>
+              </div>
+
+              <div class="comparison-tones-box" id="cmpTonesAnalysis"></div>
+            </div>
+          </div>
+        </section>
+
+      </div><!-- /stage-active-deck -->
+
+      <!-- Analysing Progress HUD Overlay -->
+      <div class="hud-overlay-backdrop" id="analyzingOverlay">
+        <div class="hud-spinner-container">
+          <div class="hud-ring-outer"></div>
+          <div class="hud-ring-inner"></div>
+          <div class="hud-radar-sweep"></div>
+        </div>
+        <div class="hud-title">TRIAGING AUDIO EVIDENCE</div>
+        <div class="hud-sub" id="analyzingSub">Establishing acoustic baseline&hellip;</div>
+      </div>
+
+      <!-- Live Mic Intercept Modal Overlay -->
+      <div class="hud-overlay-backdrop" id="liveMonitorOverlay">
+        <div class="live-intercept-modal">
+          <div class="modal-top-bar">
+            <div class="modal-title-cluster">
+              <span class="live-pulse-dot"></span>
+              <span class="modal-title">LIVE SURVEILLANCE &amp; ROOM INTERCEPT</span>
+            </div>
+            <button class="t-close-btn" id="btnCloseLive">&#x2715;</button>
+          </div>
+
+          <div class="modal-telemetry-row">
+            <span class="modal-timer" id="liveTimer">00:00.0</span>
+            <span class="modal-db" id="liveDb">-∞ dB RMS</span>
+          </div>
+
+          <canvas class="live-canvas-display" id="liveCanvas"></canvas>
+
+          <div class="modal-action-row">
+            <button class="btn-capture-take" id="btnLiveCapture">
+              <span class="live-pulse-dot"></span> CAPTURE &amp; ANALYZE TAKE
+            </button>
+            <button class="btn-discard-take" id="btnLiveCancel">DISCARD</button>
+          </div>
+
+          <div class="privacy-assurance">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <span>Audio stream is processed 100% locally on CPU. Zero cloud transmission.</span>
+          </div>
+        </div>
+      </div>
+
+    </main><!-- /primary-stage -->
+
+    <!-- ── RIGHT PANEL: FORENSIC INTEL DRAWER ── -->
+    <aside class="sidebar-intel" id="rightRail">
+      <!-- Drawer Navigation Tabs -->
+      <div class="intel-tabs-row">
+        <button class="intel-tab-btn active" id="tabBtnIntel">INTEL</button>
+        <button class="intel-tab-btn" id="tabBtnSignatures">SIGNATURES</button>
+        <button class="intel-tab-btn" id="tabBtnBookmarks">PINS</button>
+        <button class="intel-tab-btn" id="tabBtnNotes">NOTES</button>
+      </div>
+
+      <div class="intel-scroll-body">
+        <div class="intel-empty-placeholder" id="intelPlaceholder">
+          <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="16" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+          <p>Acoustic intelligence and telemetry appear upon evidence ingestion.</p>
+        </div>
+
+        <div class="intel-active-wrapper" id="intelContent" style="display:none;">
+
+          <!-- TAB 1: INTEL & METRICS -->
+          <div class="intel-tab-pane active" id="paneIntel">
+            <div class="intel-card">
+              <div class="card-caption">SESSION TELEMETRY</div>
+              <div class="stats-matrix" id="statsGrid"></div>
+            </div>
+
+            <div class="intel-card">
+              <div class="card-caption">FORENSIC DEBRIEF</div>
+              <div class="debrief-narrative" id="summaryText">—</div>
+            </div>
+
+            <div class="intel-card" id="doaCard">
+              <div class="card-caption">DIRECTION OF ARRIVAL (DOA)</div>
+              <div class="radar-display-box">
+                <svg class="radar-svg-compass" id="compassSvg" viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+                  <circle cx="60" cy="60" r="36" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="4 3"/>
+                  <circle cx="60" cy="60" r="20" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+                  <text x="60" y="13" text-anchor="middle" fill="#64748b" font-size="8" font-family="JetBrains Mono,monospace" font-weight="700">N</text>
+                  <text x="109" y="63" text-anchor="middle" fill="#64748b" font-size="8" font-family="JetBrains Mono,monospace" font-weight="700">E</text>
+                  <text x="60" y="115" text-anchor="middle" fill="#64748b" font-size="8" font-family="JetBrains Mono,monospace" font-weight="700">S</text>
+                  <text x="11" y="63" text-anchor="middle" fill="#64748b" font-size="8" font-family="JetBrains Mono,monospace" font-weight="700">W</text>
+                  <line id="compassNeedle" x1="60" y1="60" x2="60" y2="16" stroke="#00f0ff" stroke-width="2.5" stroke-linecap="round"/>
+                  <circle cx="60" cy="60" r="4.5" fill="#00f0ff"/>
+                </svg>
+              </div>
+              <div class="radar-angle-readout" id="doaValue"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: SIGNATURES -->
+          <div class="intel-tab-pane" id="paneSignatures" style="display:none;">
+            <div class="intel-card" id="signaturesCard">
+              <div class="card-caption">ENVIRONMENTAL TONES &amp; HARMONICS</div>
+              <canvas class="signatures-canvas" id="sigCanvas"></canvas>
+              <div class="signatures-list-stream" id="sigList"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: BOOKMARKS -->
+          <div class="intel-tab-pane" id="paneBookmarks" style="display:none;">
+            <div class="intel-card">
+              <div class="card-head-between">
+                <span class="card-caption">EVIDENCE PINS</span>
+                <span class="count-pill" id="bookmarkCount">0</span>
+              </div>
+              <div class="bookmarks-list-stream" id="bookmarksList">
+                <div class="empty-sub">No timestamps pinned. Click [PIN] or press B during playback.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: NOTES -->
+          <div class="intel-tab-pane" id="paneNotes" style="display:none;">
+            <div class="intel-card">
+              <div class="card-head-between">
+                <span class="card-caption">INVESTIGATOR CASE NOTES</span>
+                <button class="btn-timestamp-tag" id="btnNoteTimestamp">+ TIMESTAMP</button>
+              </div>
+              <textarea class="case-notes-field" id="caseNotesText" placeholder="Record investigator observations, witness quotes, or splice anomalies..."></textarea>
+              <div class="notes-bottom-bar">
+                <span class="saved-indicator" id="notesSaved">Auto-saved</span>
+                <button class="btn-clear-notes" id="btnClearNotes">CLEAR</button>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /intel-active-wrapper -->
+      </div><!-- /intel-scroll-body -->
+    </aside>
+
+  </div><!-- /workstation-container -->
+
+  <script src="app.js"></script>
+</body>
+</html>
+"""
+
+print("Index HTML prepared. Writing...")
+(WEB_DIR / "index.html").write_text(INDEX_HTML, encoding="utf-8")
+print("Wrote index.html successfully.")

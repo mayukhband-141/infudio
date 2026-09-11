@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infudio"
+version = "0.2.0"
+description = "Audio intelligence toolkit: anomalous event detection, environmental heartbeat analysis, and sound localization."
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.23",
+    "scipy>=1.9",
+    "sounddevice>=0.4.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "pytest-cov>=4.0", "matplotlib>=3.6"]
+ml = ["scikit-learn>=1.1"]
+
+[project.scripts]
+infudio = "infudio.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["infudio*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["infudio"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
