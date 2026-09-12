@@ -481,9 +481,8 @@ def test_steady_tones_no_peaks():
 
 
 def test_iter_live_chunks_invalid_device_raises_friendly_error():
-    pytest.importorskip("sounddevice")
     from infudio.audio_io import iter_live_chunks
-    with pytest.raises(RuntimeError, match="could not open audio input device"):
+    with pytest.raises(RuntimeError, match=r"(could not open audio input device|sounddevice and PortAudio)"):
         list(iter_live_chunks(seconds=0.1, chunk_seconds=0.1, sr=48000, device=999999))
 
 

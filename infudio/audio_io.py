@@ -202,9 +202,10 @@ def iter_live_chunks(seconds: float | None = None, chunk_seconds: float = 1.0,
     """
     try:
         import sounddevice as sd
-    except ImportError as e:
+    except (ImportError, OSError) as e:
         raise RuntimeError(
-            "sounddevice is required for live capture. Install with: pip install infudio"
+            "sounddevice and PortAudio library are required for live capture. "
+            "Install with: pip install infudio (and ensure libportaudio is installed)"
         ) from e
     n_chunk = int(sr * chunk_seconds)
     from collections import deque

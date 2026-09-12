@@ -716,8 +716,8 @@ def cmd_listen(args: argparse.Namespace) -> int:
     if args.devices:
         try:
             import sounddevice as sd
-        except ImportError:
-            print("sounddevice is not installed; cannot list devices", file=sys.stderr)
+        except (ImportError, OSError):
+            print("sounddevice / PortAudio is not available; cannot list devices", file=sys.stderr)
             return 1
         for i, d in enumerate(sd.query_devices()):
             mark = "->" if i == sd.default.device[0] else "  "
