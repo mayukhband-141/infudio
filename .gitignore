@@ -30,12 +30,40 @@ ENV/
 .DS_Store
 Thumbs.db
 
-# Local env / secrets
+# Local env / secrets / keys
 .env
 .env.*
+*.pem
+*.key
+*.token
+*.cert
 
 # Audio / media test artifacts
 *.wav
 *.mp3
 *.flac
 *.ogg
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+
+# Model weights, checkpoints & artifacts
+*.pt
+*.pth
+*.bin
+*.onnx
+*.joblib
+*.pkl
+*.h5
+*.hdf5
+*.ckpt
+*.safetensors
+checkpoints/
+uploads/
+temp_*
+infudio/models/*
+!infudio/models/.gitkeep
+!infudio/models/README.md
+!infudio/models/*.json

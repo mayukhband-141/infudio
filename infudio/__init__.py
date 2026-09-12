@@ -22,7 +22,14 @@ from infudio.vad import detect_voice_activity, vad_file, VADResult
 from infudio.compare import compare_files, compare_signals, ComparisonResult
 from infudio.enhance import enhance_audio, enhance_file, bandpass_filter, highpass_filter, lowpass_filter, notch_hum_filter
 from infudio.batch import batch_triage_directory, triage_file_summary, export_batch_dossier_markdown, BatchTriageReport, FileTriageSummary
-from infudio.classify import classify_file_events, classify_event_sound, SoundCandidate, ClassifiedEvent
+from infudio.classify import (
+    classify_file_events,
+    classify_event_sound,
+    extract_dense_event_features,
+    SoundClassifierML,
+    SoundCandidate,
+    ClassifiedEvent,
+)
 from infudio.scenario import build_scenario_from_file, build_scenario_deterministic, build_scenario_ollama, export_scenario_markdown, ScenarioDossier
 from infudio import analyze, cli, audio_io, synth, forensics, vad, compare, enhance, batch, classify, scenario
 from infudio import describe, plot, listen
@@ -77,6 +84,8 @@ __all__ = [
     "FileTriageSummary",
     "classify_file_events",
     "classify_event_sound",
+    "extract_dense_event_features",
+    "SoundClassifierML",
     "SoundCandidate",
     "ClassifiedEvent",
     "build_scenario_from_file",

@@ -1413,3 +1413,96 @@ def test_server_analyze_stream():
         assert "complete" in raw_sse
     finally:
         srv.stop()
+
+
+def test_extract_dense_event_features():
+    """extract_dense_event_features should produce a 59-dimensional finite vector."""
+    from infudio.classify import extract_dense_event_features
+    sr = 16000
+
+    # 1. Empty / zero array
+    zero_vec = extract_dense_event_features(sr, np.zeros(0))
+    assert zero_vec.shape == (59,)
+    assert np.all(zero_vec == 0.0)
+
+    # 2. Audio transient
+    t = np.linspace(0, 0.25, int(sr * 0.25), endpoint=False)
+    sig = 0.8 * np.sin(2 * np.pi * 1000 * t) * np.exp(-t * 20.0)
+    feat_vec = extract_dense_event_features(sr, sig)
+    assert feat_vec.shape == (59,)
+    assert np.all(np.isfinite(feat_vec))
+    # Duration ms should be approx 250ms
+    assert 240.0 <= feat_vec[0] <= 260.0
+    # Attack ms should be >= 0
+    assert feat_vec[1] >= 0.0
+
+
+def test_sound_classifier_ml_fallback_and_mock():
+    """SoundClassifierML should fallback gracefully and support in-memory model injection."""
+    from infudio.classify import (
+        SoundClassifierML,
+        classify_event_sound,
+        classify_file_events,
+        SoundCandidate,
+    )
+    sr = 16000
+    t = np.linspace(0, 0.2, int(sr * 0.2), endpoint=False)
+    sig = 0.8 * np.sin(2 * np.pi * 1500 * t)
+
+    # Ensure reset state
+    SoundClassifierML.reset()
+    if not SoundClassifierML.is_available():
+        assert SoundClassifierML.get_engine_name() == "heuristic_rules"
+        cands = classify_event_sound(sr, sig)
+        assert len(cands) >= 1
+        assert isinstance(cands[0], SoundCandidate)
+
+    # Mock classifier implementing scikit-learn API
+    class MockClf:
+        classes_ = np.array(["dog", "door_wood_knock", "glass_breaking"])
+
+        def predict_proba(self, X):
+            # Return fixed probabilities
+            return np.array([[0.75, 0.20, 0.05]])
+
+    try:
+        SoundClassifierML.set_model(MockClf())
+        assert SoundClassifierML.is_available() is True
+        assert SoundClassifierML.get_engine_name() == "ml_ensemble"
+
+        ml_cands = classify_event_sound(sr, sig)
+        assert len(ml_cands) >= 1
+        assert ml_cands[0].label == "Dog"
+        assert ml_cands[0].category == "animal"
+        assert ml_cands[0].confidence == 0.75
+        assert "ML-inferred" in ml_cands[0].description
+        assert ml_cands[1].label == "Door Wood Knock"
+        assert ml_cands[1].category == "impact"
+    finally:
+        SoundClassifierML.reset()
+        assert SoundClassifierML.get_engine_name() == "heuristic_rules"
+
+
+def test_gitignore_enforces_model_and_key_exclusion():
+    """Verify that gitignore properly excludes model weight files (.pt, .joblib, .onnx, etc.)."""
+    import subprocess
+    check_paths = [
+        "model.pt",
+        "checkpoint.pth",
+        "weights.safetensors",
+        "infudio/models/sound_classifier.joblib",
+        "infudio/models/model.pt",
+        "checkpoints/best_model.pt",
+        "private.key",
+    ]
+    res = subprocess.run(
+        ["git", "check-ignore", *check_paths],
+        capture_output=True,
+        text=True
+    )
+    ignored_files = [line.strip().split("\t")[-1] for line in res.stdout.strip().splitlines() if line.strip()]
+    for p in check_paths:
+        # Normalize slashes for cross-platform comparison
+        norm_p = p.replace("\\", "/")
+        matched = any(norm_p in line.replace("\\", "/") for line in ignored_files)
+        assert matched, f"Expected {p} to be ignored by .gitignore, but it was not!"

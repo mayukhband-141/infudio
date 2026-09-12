@@ -7,6 +7,9 @@ and harmonicity to determine the most probable real-world physical sounds.
 
 from __future__ import annotations
 
+import os
+import json
+from pathlib import Path
 from dataclasses import dataclass, asdict
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
@@ -20,7 +23,7 @@ from infudio.detect import AnomalyEvent
 @dataclass
 class SoundCandidate:
     label: str
-    category: str  # impact, voice, mechanical, movement, vehicular, ambient
+    category: str  # impact, voice, mechanical, movement, vehicular, ambient, animal, nature
     confidence: float
     description: str
 
@@ -43,6 +46,7 @@ class ClassifiedEvent:
     kind: str
     candidates: List[SoundCandidate]
     primary_interpretation: str
+    engine_used: str = "heuristic_rules"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -53,6 +57,7 @@ class ClassifiedEvent:
             "loudness_boost_db": round(self.loudness_boost_db, 1),
             "kind": self.kind,
             "primary_interpretation": self.primary_interpretation,
+            "engine_used": self.engine_used,
             "candidates": [c.to_dict() for c in self.candidates],
         }
 
@@ -140,6 +145,158 @@ def extract_event_acoustics(sr: int, segment: np.ndarray) -> Dict[str, float]:
     }
 
 
+def extract_dense_event_features(sr: int, segment: np.ndarray) -> np.ndarray:
+    """Extract a 59-dimensional dense acoustic feature vector from an audio event.
+
+    Features:
+    - 10 temporal & spectral envelope features (centroid, attack/decay ms, crest, ZCR, band energy ratios)
+    - 26 MFCC statistics (13 means + 13 stds)
+    - 16 8-band power statistics (8 means + 8 stds)
+    - 7 spectral contrast band means
+    """
+    x = np.asarray(segment, dtype=np.float64)
+    if x.size == 0 or np.all(x == 0):
+        return np.zeros(59, dtype=np.float64)
+
+    env = extract_event_acoustics(sr, x)
+    env_vec = np.array([
+        env["duration_ms"],
+        env["attack_ms"],
+        env["decay_ms"],
+        env["centroid_hz"],
+        env["flatness"],
+        env["crest_db"],
+        env["zcr"],
+        env["low_ratio"],
+        env["mid_ratio"],
+        env["high_ratio"],
+    ], dtype=np.float64)
+
+    try:
+        from infudio.features import FeatureExtractor
+        fe = FeatureExtractor(sr)
+        spec = fe.compute(x)
+        if spec is not None:
+            mfcc = spec["mfcc"]
+            mfcc_mean = np.mean(mfcc, axis=1) if mfcc.ndim > 1 and mfcc.shape[1] > 0 else np.zeros(13)
+            mfcc_std = np.std(mfcc, axis=1) if mfcc.ndim > 1 and mfcc.shape[1] > 0 else np.zeros(13)
+
+            bands = spec["bands_db"]
+            bands_mean = np.mean(bands, axis=1) if bands.ndim > 1 and bands.shape[1] > 0 else np.zeros(8)
+            bands_std = np.std(bands, axis=1) if bands.ndim > 1 and bands.shape[1] > 0 else np.zeros(8)
+
+            sc = spec["spectral_contrast"]
+            sc_mean = np.mean(sc, axis=1) if sc.ndim > 1 and sc.shape[1] > 0 else np.zeros(7)
+
+            dense = np.concatenate([env_vec, mfcc_mean, mfcc_std, bands_mean, bands_std, sc_mean])
+            if dense.shape[0] == 59:
+                return np.nan_to_num(dense, nan=0.0, posinf=100.0, neginf=-100.0)
+    except Exception:
+        pass
+
+    padded = np.zeros(59, dtype=np.float64)
+    padded[:len(env_vec)] = env_vec
+    return padded
+
+
+ESC50_CATEGORIES: Dict[str, str] = {
+    "dog": "animal", "rooster": "animal", "pig": "animal", "cow": "animal", "frog": "animal",
+    "cat": "animal", "hen": "animal", "insects": "animal", "sheep": "animal", "crow": "animal",
+    "rain": "ambient", "sea_waves": "ambient", "crackling_fire": "ambient", "crickets": "ambient",
+    "chirping_birds": "animal", "water_drops": "ambient", "wind": "ambient", "pouring_water": "ambient",
+    "toilet_flush": "mechanical", "thunderstorm": "ambient",
+    "crying_baby": "voice", "sneezing": "voice", "clapping": "movement", "breathing": "voice",
+    "coughing": "voice", "footsteps": "movement", "laughing": "voice", "brushing_teeth": "movement",
+    "snoring": "voice", "drinking_sipping": "voice",
+    "door_wood_knock": "impact", "mouse_click": "mechanical", "keyboard_typing": "mechanical",
+    "door_wood_creaks": "mechanical", "can_opening": "mechanical", "washing_machine": "mechanical",
+    "vacuum_cleaner": "mechanical", "clock_alarm": "mechanical", "clock_tick": "mechanical",
+    "glass_breaking": "impact",
+    "helicopter": "vehicular", "chainsaw": "mechanical", "siren": "vehicular", "car_horn": "vehicular",
+    "engine": "vehicular", "train": "vehicular", "church_bells": "ambient", "airplane": "vehicular",
+    "fireworks": "impact", "hand_saw": "mechanical",
+}
+
+_MODEL_DIR = Path(__file__).parent / "models"
+_MODEL_PATH = _MODEL_DIR / "sound_classifier.joblib"
+_METADATA_PATH = _MODEL_DIR / "model_metadata.json"
+
+
+class SoundClassifierML:
+    """Inference engine for trained machine-learning sound classification models."""
+
+    _model: Any = None
+    _metadata: Optional[Dict[str, Any]] = None
+    _checked: bool = False
+
+    @classmethod
+    def reset(cls) -> None:
+        """Reset the cached model (useful for unit tests)."""
+        cls._model = None
+        cls._metadata = None
+        cls._checked = False
+
+    @classmethod
+    def is_available(cls) -> bool:
+        if not cls._checked:
+            cls._check_model()
+        return cls._model is not None
+
+    @classmethod
+    def get_engine_name(cls) -> str:
+        return "ml_ensemble" if cls.is_available() else "heuristic_rules"
+
+    @classmethod
+    def _check_model(cls) -> None:
+        cls._checked = True
+        if _MODEL_PATH.exists():
+            try:
+                import joblib
+                cls._model = joblib.load(_MODEL_PATH)
+                if _METADATA_PATH.exists():
+                    with open(_METADATA_PATH, "r", encoding="utf-8") as f:
+                        cls._metadata = json.load(f)
+            except Exception:
+                cls._model = None
+
+    @classmethod
+    def set_model(cls, model: Any, metadata: Optional[Dict[str, Any]] = None) -> None:
+        """Explicitly set an in-memory model (used in tests or custom setups)."""
+        cls._model = model
+        cls._metadata = metadata
+        cls._checked = True
+
+    @classmethod
+    def classify(cls, sr: int, segment: np.ndarray, top_k: int = 3) -> List[SoundCandidate]:
+        if not cls.is_available() or cls._model is None:
+            return []
+        try:
+            feats = extract_dense_event_features(sr, segment).reshape(1, -1)
+            probs = cls._model.predict_proba(feats)[0]
+            classes = cls._model.classes_
+
+            top_indices = np.argsort(probs)[::-1][:top_k]
+            candidates: List[SoundCandidate] = []
+
+            for idx in top_indices:
+                prob = float(probs[idx])
+                if prob < 0.04:
+                    continue
+                raw_label = str(classes[idx])
+                clean_label = raw_label.replace("_", " ").title()
+                category = ESC50_CATEGORIES.get(raw_label.lower(), "ambient")
+                desc = f"ML-inferred acoustic signature ({clean_label}, p={prob:.2f})"
+                candidates.append(SoundCandidate(
+                    label=clean_label,
+                    category=category,
+                    confidence=round(prob, 3),
+                    description=desc,
+                ))
+            return candidates
+        except Exception:
+            return []
+
+
 def classify_event_sound(
     sr: int,
     segment: np.ndarray,
@@ -148,7 +305,13 @@ def classify_event_sound(
 ) -> List[SoundCandidate]:
     """
     Score sound candidates based on acoustic profile and return top matches ranked by confidence.
+    Uses trained ML classifier if available in infudio/models/, otherwise falls back to deterministic rules.
     """
+    if SoundClassifierML.is_available():
+        ml_cands = SoundClassifierML.classify(sr, segment)
+        if ml_cands:
+            return ml_cands
+
     f = extract_event_acoustics(sr, segment)
     candidates: List[Tuple[str, str, float, str]] = []
 
@@ -302,6 +465,7 @@ def classify_file_events(file_path: str, z_thresh: float = 4.0, min_boost_db: fl
 
         cands = classify_event_sound(sr, seg, kind=e.kind, boost_db=e.loudness_boost_db)
         primary = cands[0].label if cands else "Unknown Sound"
+        engine = SoundClassifierML.get_engine_name()
 
         classified.append(ClassifiedEvent(
             start=e.start,
@@ -312,6 +476,7 @@ def classify_file_events(file_path: str, z_thresh: float = 4.0, min_boost_db: fl
             kind=e.kind,
             candidates=cands,
             primary_interpretation=primary,
+            engine_used=engine,
         ))
 
     return classified
